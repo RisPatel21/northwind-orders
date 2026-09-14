@@ -1,0 +1,7 @@
+node_modules/
+# The coding agent's own set-up on this machine. It is not part of the repository that Bacancy
+# receives, so it never reaches the engineer's copy.
+CLAUDE.md
+.mcp.json
+.claude/
+scripts/apply-bacancy-solution.sh
