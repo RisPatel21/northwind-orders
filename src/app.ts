@@ -5,6 +5,8 @@ import { presentOrder } from './api/presenters.ts';
 import type { ServiceDeps } from './deps.ts';
 import { createOrder, OrderValidationError, parseCreateOrderInput } from './orders/createOrder.ts';
 import { cancelOrder, getOrder, OrderStateError } from './orders/orderStatus.ts';
+import { payOrder } from './payments/charges.ts';
+import { PaymentProviderError } from './payments/provider.ts';
 import { RecordNotFoundError } from './store/types.ts';
 
 function localeOf(req: Request): string {
@@ -38,6 +40,20 @@ export function createApp(deps: ServiceDeps) {
     res.json(presentOrder(await getOrder(deps.store, req.params.id), localeOf(req)));
   });
 
+  app.post('/orders/:id/pay', async (req, res) => {
+    const paymentMethod = req.body?.paymentMethod;
+    if (typeof paymentMethod !== 'string' || paymentMethod === '') {
+      res.status(400).json({ error: 'paymentMethod is required' });
+      return;
+    }
+    const { order, charge } = await payOrder(deps, req.params.id, paymentMethod);
+    if (charge.status !== 'succeeded') {
+      res.status(402).json({ error: 'payment declined', failureCode: charge.failureCode });
+      return;
+    }
+    res.json(presentOrder(order, localeOf(req)));
+  });
+
   app.post('/orders/:id/cancel', async (req, res) => {
     res.json(presentOrder(await cancelOrder(deps, req.params.id), localeOf(req)));
   });
@@ -53,6 +69,10 @@ export function createApp(deps: ServiceDeps) {
     }
     if (error instanceof OrderStateError) {
       res.status(409).json({ error: error.message });
+      return;
+    }
+    if (error instanceof PaymentProviderError) {
+      res.status(502).json({ error: error.message, code: error.code });
       return;
     }
     deps.logger.error('request failed', { method: req.method, path: req.path, error: String(error) });

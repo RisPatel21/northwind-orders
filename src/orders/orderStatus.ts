@@ -17,6 +17,18 @@ export async function getOrder(store: Store, orderId: string): Promise<Order> {
   return order;
 }
 
+export async function markOrderPaid(deps: ServiceDeps, orderId: string, chargeId: string): Promise<Order> {
+  const order = await getOrder(deps.store, orderId);
+  if (order.status !== 'pending_payment') {
+    // The charge webhook can arrive after the checkout request has already marked it paid.
+    return order;
+  }
+  const paid: Order = { ...order, status: 'paid', chargeId, updatedAt: deps.clock.now().toISOString() };
+  await deps.store.orders.update(paid);
+  deps.logger.info('order paid', { orderId, chargeId });
+  return paid;
+}
+
 export async function cancelOrder(deps: ServiceDeps, orderId: string): Promise<Order> {
   const order = await getOrder(deps.store, orderId);
   if (order.status !== 'pending_payment') {

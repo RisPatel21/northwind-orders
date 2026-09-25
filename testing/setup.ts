@@ -6,18 +6,23 @@ import { sequentialIds } from '../src/lib/ids.ts';
 import { silentLogger } from '../src/lib/logger.ts';
 import { createOrder } from '../src/orders/createOrder.ts';
 import type { CreateOrderInput } from '../src/orders/createOrder.ts';
+import { payOrder } from '../src/payments/charges.ts';
+import { FakePaymentProvider, TEST_CARD_OK } from '../src/payments/fakeProvider.ts';
 import { createMemoryStore } from '../src/store/memoryStore.ts';
+import type { Order } from '../src/store/types.ts';
 
 export interface TestContext {
   deps: ServiceDeps;
+  provider: FakePaymentProvider;
   clock: FixedClock;
 }
 
 export function setup(now = '2026-12-02T10:00:00.000Z'): TestContext {
   const clock = new FixedClock(now);
   const ids = sequentialIds();
-  const deps: ServiceDeps = { store: createMemoryStore(), clock, ids, logger: silentLogger };
-  return { deps, clock };
+  const provider = new FakePaymentProvider({ ids, clock });
+  const deps: ServiceDeps = { store: createMemoryStore(), provider, clock, ids, logger: silentLogger };
+  return { deps, provider, clock };
 }
 
 export function orderInput(overrides: Partial<CreateOrderInput> = {}): CreateOrderInput {
@@ -31,4 +36,11 @@ export function orderInput(overrides: Partial<CreateOrderInput> = {}): CreateOrd
     shipping: { country: 'US', timeZone: 'America/Chicago' },
     ...overrides,
   };
+}
+
+// An order for 50.00 that has been paid. The charge events are already delivered.
+export async function paidOrder(ctx: TestContext, overrides: Partial<CreateOrderInput> = {}): Promise<Order> {
+  const order = await createOrder(ctx.deps, orderInput(overrides));
+  const { order: paid } = await payOrder(ctx.deps, order.id, TEST_CARD_OK);
+  return paid;
 }

@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { cancelOrder } from '../src/orders/orderStatus.ts';
+import { cancelOrder, OrderStateError } from '../src/orders/orderStatus.ts';
 import { createOrder, OrderValidationError, parseCreateOrderInput } from '../src/orders/createOrder.ts';
-import { orderInput, setup } from '../testing/setup.ts';
+import { orderInput, paidOrder, setup } from '../testing/setup.ts';
 
 test('creating an order totals its line items', async () => {
   const { deps } = setup();
@@ -48,4 +48,11 @@ test('an unpaid order can be cancelled', async () => {
   const cancelled = await cancelOrder(ctx.deps, order.id);
 
   assert.equal(cancelled.status, 'cancelled');
+});
+
+test('a paid order cannot be cancelled', async () => {
+  const ctx = setup();
+  const order = await paidOrder(ctx);
+
+  await assert.rejects(cancelOrder(ctx.deps, order.id), OrderStateError);
 });
