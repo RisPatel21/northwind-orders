@@ -17,6 +17,10 @@ export async function getOrder(store: Store, orderId: string): Promise<Order> {
   return order;
 }
 
+export function refundableCents(order: Order): number {
+  return order.totalCents - order.refundedCents;
+}
+
 export async function markOrderPaid(deps: ServiceDeps, orderId: string, chargeId: string): Promise<Order> {
   const order = await getOrder(deps.store, orderId);
   if (order.status !== 'pending_payment') {

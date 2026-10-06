@@ -1,5 +1,5 @@
 import { formatMoney } from '../lib/money.ts';
-import type { Order } from '../store/types.ts';
+import type { Order, Refund } from '../store/types.ts';
 
 // The JSON shapes the storefront and the back office read. Keep field names stable: the
 // storefront is released separately.
@@ -18,5 +18,17 @@ export function presentOrder(order: Order, locale = 'en-US') {
     shipping: order.shipping,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
+  };
+}
+
+export function presentRefund(refund: Refund) {
+  return {
+    id: refund.id,
+    providerRefundId: refund.providerRefundId,
+    amountCents: refund.amountCents,
+    currency: refund.currency,
+    status: refund.status,
+    reason: refund.reason,
+    createdAt: refund.createdAt,
   };
 }

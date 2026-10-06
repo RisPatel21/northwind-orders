@@ -1,12 +1,13 @@
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 
-import { presentOrder } from './api/presenters.ts';
+import { presentOrder, presentRefund } from './api/presenters.ts';
 import type { ServiceDeps } from './deps.ts';
 import { createOrder, OrderValidationError, parseCreateOrderInput } from './orders/createOrder.ts';
 import { cancelOrder, getOrder, OrderStateError } from './orders/orderStatus.ts';
 import { payOrder } from './payments/charges.ts';
 import { PaymentProviderError } from './payments/provider.ts';
+import { listRefunds, requestRefund, RefundRequestError } from './payments/refunds.ts';
 import { RecordNotFoundError } from './store/types.ts';
 
 function localeOf(req: Request): string {
@@ -58,8 +59,18 @@ export function createApp(deps: ServiceDeps) {
     res.json(presentOrder(await cancelOrder(deps, req.params.id), localeOf(req)));
   });
 
+  app.get('/orders/:id/refunds', async (req, res) => {
+    res.json((await listRefunds(deps, req.params.id)).map(presentRefund));
+  });
+
+  app.post('/orders/:id/refunds', async (req, res) => {
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : null;
+    const refund = await requestRefund(deps, req.params.id, req.body?.amountCents, reason);
+    res.status(202).json({ providerRefundId: refund.id, status: refund.status, amountCents: refund.amountCents });
+  });
+
   app.use((error: unknown, req: Request, res: Response, _next: NextFunction) => {
-    if (error instanceof OrderValidationError) {
+    if (error instanceof OrderValidationError || error instanceof RefundRequestError) {
       res.status(400).json({ error: error.message });
       return;
     }
