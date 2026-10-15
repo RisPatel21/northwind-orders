@@ -9,6 +9,12 @@ import { payOrder } from './payments/charges.ts';
 import { PaymentProviderError } from './payments/provider.ts';
 import { listRefunds, requestRefund, RefundRequestError } from './payments/refunds.ts';
 import { RecordNotFoundError } from './store/types.ts';
+import { handleProviderEvent, InvalidEventError, parseEvent } from './webhooks/handler.ts';
+import { SIGNATURE_HEADER, SignatureError, verifySignature } from './webhooks/signature.ts';
+
+export interface AppOptions {
+  webhookSecret: string;
+}
 
 function localeOf(req: Request): string {
   const header = req.get('accept-language') ?? '';
@@ -23,11 +29,19 @@ function localeOf(req: Request): string {
   }
 }
 
-export function createApp(deps: ServiceDeps) {
+export function createApp(deps: ServiceDeps, options: AppOptions) {
   const app = express();
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
+  });
+
+  // Paystream signs the raw bytes, so this route must read the body before express.json does.
+  app.post('/webhooks/paystream', express.text({ type: '*/*', limit: '256kb' }), async (req, res) => {
+    const rawBody = typeof req.body === 'string' ? req.body : '';
+    verifySignature(rawBody, req.get(SIGNATURE_HEADER), options.webhookSecret, deps.clock.now());
+    await handleProviderEvent(deps, parseEvent(rawBody));
+    res.json({ received: true });
   });
 
   app.use(express.json());
@@ -70,8 +84,12 @@ export function createApp(deps: ServiceDeps) {
   });
 
   app.use((error: unknown, req: Request, res: Response, _next: NextFunction) => {
-    if (error instanceof OrderValidationError || error instanceof RefundRequestError) {
+    if (error instanceof OrderValidationError || error instanceof RefundRequestError || error instanceof InvalidEventError) {
       res.status(400).json({ error: error.message });
+      return;
+    }
+    if (error instanceof SignatureError) {
+      res.status(400).json({ error: 'invalid signature' });
       return;
     }
     if (error instanceof RecordNotFoundError) {

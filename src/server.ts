@@ -20,7 +20,16 @@ const provider: PaymentProvider =
     ? new PaystreamClient({ apiKey, baseUrl })
     : new FakePaymentProvider({ ids: randomIds, clock: systemClock });
 
-const app = createApp({ store: createMemoryStore(), provider, clock: systemClock, ids: randomIds, logger });
+const webhookSecret = process.env.PAYSTREAM_WEBHOOK_SECRET;
+if (!webhookSecret) {
+  logger.error('PAYSTREAM_WEBHOOK_SECRET is not set');
+  process.exit(1);
+}
+
+const app = createApp(
+  { store: createMemoryStore(), provider, clock: systemClock, ids: randomIds, logger },
+  { webhookSecret },
+);
 
 app.listen(port, () => {
   logger.info('listening', { port, provider: provider instanceof PaystreamClient ? 'paystream' : 'fake' });

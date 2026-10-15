@@ -10,6 +10,10 @@ import { payOrder } from '../src/payments/charges.ts';
 import { FakePaymentProvider, TEST_CARD_OK } from '../src/payments/fakeProvider.ts';
 import { createMemoryStore } from '../src/store/memoryStore.ts';
 import type { Order } from '../src/store/types.ts';
+import { handleProviderEvent } from '../src/webhooks/handler.ts';
+import type { ProviderEvent } from '../src/payments/provider.ts';
+
+export const WEBHOOK_SECRET = 'test-signing-secret';
 
 export interface TestContext {
   deps: ServiceDeps;
@@ -43,4 +47,17 @@ export async function paidOrder(ctx: TestContext, overrides: Partial<CreateOrder
   const order = await createOrder(ctx.deps, orderInput(overrides));
   const { order: paid } = await payOrder(ctx.deps, order.id, TEST_CARD_OK);
   return paid;
+}
+
+export function deliver(ctx: TestContext, event: ProviderEvent): Promise<void> {
+  // Each delivery is a separate HTTP request, so the handler gets its own copy of the payload.
+  return handleProviderEvent(ctx.deps, structuredClone(event));
+}
+
+export function lastEvent(ctx: TestContext, type: ProviderEvent['type']): ProviderEvent {
+  const event = ctx.provider.events.findLast((e) => e.type === type);
+  if (!event) {
+    throw new Error(`no ${type} event`);
+  }
+  return event;
 }

@@ -43,3 +43,16 @@ export async function cancelOrder(deps: ServiceDeps, orderId: string): Promise<O
   deps.logger.info('order cancelled', { orderId });
   return cancelled;
 }
+
+export async function applyRefundToOrder(deps: ServiceDeps, orderId: string, amountCents: number): Promise<Order> {
+  const order = await getOrder(deps.store, orderId);
+  const refundedCents = order.refundedCents + amountCents;
+  const updated: Order = {
+    ...order,
+    refundedCents,
+    status: refundedCents >= order.totalCents ? 'refunded' : 'partially_refunded',
+    updatedAt: deps.clock.now().toISOString(),
+  };
+  await deps.store.orders.update(updated);
+  return updated;
+}
