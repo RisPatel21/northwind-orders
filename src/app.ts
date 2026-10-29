@@ -1,13 +1,16 @@
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 
-import { presentOrder, presentRefund } from './api/presenters.ts';
+import { presentDeliveryEstimate, presentOrder, presentRefund } from './api/presenters.ts';
 import type { ServiceDeps } from './deps.ts';
+import { isValidTimeZone } from './lib/dates.ts';
 import { createOrder, OrderValidationError, parseCreateOrderInput } from './orders/createOrder.ts';
 import { cancelOrder, getOrder, OrderStateError } from './orders/orderStatus.ts';
 import { payOrder } from './payments/charges.ts';
 import { PaymentProviderError } from './payments/provider.ts';
 import { listRefunds, requestRefund, RefundRequestError } from './payments/refunds.ts';
+import { carrierForCountry, defaultTimeZone, isShippingCountry } from './shipping/carriers.ts';
+import { estimateDelivery } from './shipping/deliveryDate.ts';
 import { RecordNotFoundError } from './store/types.ts';
 import { handleProviderEvent, InvalidEventError, parseEvent } from './webhooks/handler.ts';
 import { SIGNATURE_HEADER, SignatureError, verifySignature } from './webhooks/signature.ts';
@@ -81,6 +84,27 @@ export function createApp(deps: ServiceDeps, options: AppOptions) {
     const reason = typeof req.body?.reason === 'string' ? req.body.reason : null;
     const refund = await requestRefund(deps, req.params.id, req.body?.amountCents, reason);
     res.status(202).json({ providerRefundId: refund.id, status: refund.status, amountCents: refund.amountCents });
+  });
+
+  app.post('/checkout/delivery-estimate', (req, res) => {
+    const country = req.body?.country;
+    if (!isShippingCountry(country)) {
+      res.status(400).json({ error: 'country must be a country we ship to' });
+      return;
+    }
+    const timeZone = isValidTimeZone(req.body?.timeZone) ? req.body.timeZone : defaultTimeZone(country);
+    const now = deps.clock.now();
+    const estimate = estimateDelivery(now, carrierForCountry(country), timeZone);
+    const shown = presentDeliveryEstimate(estimate, now, localeOf(req));
+    deps.logger.info('delivery estimate shown', {
+      country,
+      timeZone,
+      carrier: estimate.carrier.id,
+      shipDate: shown.shipDate,
+      deliveryDate: shown.deliveryDate,
+      deliveredBy: shown.deliveredBy,
+    });
+    res.json(shown);
   });
 
   app.use((error: unknown, req: Request, res: Response, _next: NextFunction) => {

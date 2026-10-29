@@ -1,4 +1,6 @@
+import { addDays, formatDay, formatWeekday, isSameDay, startOfDay, toIsoDate } from '../lib/dates.ts';
 import { formatMoney } from '../lib/money.ts';
+import type { DeliveryEstimate } from '../shipping/deliveryDate.ts';
 import type { Order, Refund } from '../store/types.ts';
 
 // The JSON shapes the storefront and the back office read. Keep field names stable: the
@@ -30,5 +32,27 @@ export function presentRefund(refund: Refund) {
     status: refund.status,
     reason: refund.reason,
     createdAt: refund.createdAt,
+  };
+}
+
+function shipsLabel(shipDate: Date, today: Date, locale: string): string {
+  if (isSameDay(shipDate, today)) {
+    return 'Ships today';
+  }
+  if (isSameDay(shipDate, addDays(today, 1))) {
+    return 'Ships tomorrow';
+  }
+  return `Ships ${formatWeekday(shipDate, locale)}`;
+}
+
+// Shown on the checkout page under the shipping method.
+export function presentDeliveryEstimate(estimate: DeliveryEstimate, now: Date, locale = 'en-US') {
+  const today = startOfDay(now);
+  return {
+    carrier: estimate.carrier.name,
+    shipDate: toIsoDate(estimate.shipDate),
+    deliveryDate: toIsoDate(estimate.deliveryDate),
+    shipsLabel: shipsLabel(estimate.shipDate, today, locale),
+    deliveredBy: `Delivered by ${formatDay(estimate.deliveryDate, locale)}`,
   };
 }
