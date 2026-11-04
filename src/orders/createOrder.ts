@@ -1,5 +1,5 @@
 import type { ServiceDeps } from '../deps.ts';
-import { isCurrency, sumCents } from '../lib/money.ts';
+import { isAmount, isCurrency, sumCents } from '../lib/money.ts';
 import type { Currency } from '../lib/money.ts';
 import { isValidTimeZone } from '../lib/dates.ts';
 import { carrierForCountry, defaultTimeZone, isShippingCountry } from '../shipping/carriers.ts';
@@ -34,8 +34,8 @@ function parseItem(value: unknown, index: number): LineItem {
   if (typeof name !== 'string' || name === '') {
     throw new OrderValidationError(`items[${index}].name is required`);
   }
-  if (typeof unitPriceCents !== 'number' || unitPriceCents < 0) {
-    throw new OrderValidationError(`items[${index}].unitPriceCents must be a positive number`);
+  if (!isAmount(unitPriceCents)) {
+    throw new OrderValidationError(`items[${index}].unitPriceCents must be a whole number of cents`);
   }
   if (!Number.isSafeInteger(quantity) || (quantity as number) < 1) {
     throw new OrderValidationError(`items[${index}].quantity must be at least 1`);

@@ -37,6 +37,11 @@ test('an order without items is rejected', () => {
   assert.throws(() => parseCreateOrderInput({ ...orderInput(), items: [] }), OrderValidationError);
 });
 
+test('an order with a fractional price is rejected', () => {
+  const items = [{ sku: 'MUG-STONE-12', name: 'Stoneware mug', unitPriceCents: 18.5, quantity: 1 }];
+  assert.throws(() => parseCreateOrderInput({ ...orderInput(), items }), /whole number of cents/);
+});
+
 test('an order to a country we do not ship to is rejected', () => {
   assert.throws(() => parseCreateOrderInput({ ...orderInput(), shipping: { country: 'BR' } }), OrderValidationError);
 });
