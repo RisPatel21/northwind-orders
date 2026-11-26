@@ -80,3 +80,55 @@ test('refunds on different orders are independent', async () => {
   assert.equal((await ctx.deps.store.refunds.listForOrder(first.id)).length, 1);
   assert.equal((await ctx.deps.store.refunds.listForOrder(second.id)).length, 1);
 });
+
+// Paystream retries a webhook until it gets a 2xx answer, so the same event can arrive more
+// than once, two deliveries can overlap, and events can arrive out of order (docs/payments.md).
+
+test('a refund webhook delivered twice issues one refund', async () => {
+  const ctx = setup();
+  const order = await paidOrder(ctx);
+  const { created, succeeded } = await refundAndSettle(ctx, order.id, 1800);
+
+  await deliver(ctx, created);
+  await deliver(ctx, succeeded);
+  await deliver(ctx, succeeded);
+
+  const refunds = await ctx.deps.store.refunds.listForOrder(order.id);
+  assert.equal(refunds.length, 1);
+  assert.equal(refunds[0].status, 'succeeded');
+  const after = await ctx.deps.store.orders.get(order.id);
+  assert.equal(after?.refundedCents, 1800);
+  assert.equal(after?.status, 'partially_refunded');
+});
+
+test('two concurrent deliveries of the same refund event issue one refund', async () => {
+  const ctx = setup();
+  const order = await paidOrder(ctx);
+  const { created, succeeded } = await refundAndSettle(ctx, order.id, 1800);
+
+  await Promise.all([deliver(ctx, created), deliver(ctx, created)]);
+  await Promise.all([deliver(ctx, succeeded), deliver(ctx, succeeded)]);
+
+  const refunds = await ctx.deps.store.refunds.listForOrder(order.id);
+  assert.equal(refunds.length, 1);
+  assert.equal(refunds[0].status, 'succeeded');
+  const after = await ctx.deps.store.orders.get(order.id);
+  assert.equal(after?.refundedCents, 1800);
+  assert.equal(after?.status, 'partially_refunded');
+});
+
+test('refund.succeeded arriving before refund.created ends with one succeeded refund', async () => {
+  const ctx = setup();
+  const order = await paidOrder(ctx);
+  const { created, succeeded } = await refundAndSettle(ctx, order.id, 5000);
+
+  await deliver(ctx, succeeded);
+  await deliver(ctx, created);
+
+  const refunds = await ctx.deps.store.refunds.listForOrder(order.id);
+  assert.equal(refunds.length, 1);
+  assert.equal(refunds[0].status, 'succeeded');
+  const after = await ctx.deps.store.orders.get(order.id);
+  assert.equal(after?.refundedCents, 5000);
+  assert.equal(after?.status, 'refunded');
+});
