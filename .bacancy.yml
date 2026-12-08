@@ -1,0 +1,4 @@
+# Repo profile for the Bacancy Agent. These are the only commands it may run here.
+commands:
+  setup: npm ci --offline --no-audit --no-fund
+  test: npm test
